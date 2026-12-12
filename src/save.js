@@ -18,7 +18,7 @@ function defaults() {
     weapon: 'stick',
     guns, ownedAtt,
     stats: { wins: 0, losses: 0, kos: 0, finishers: 0 },
-    settings: { sens: 1, music: true, sfx: true, difficulty: 'normal' },
+    settings: { sens: 1, music: true, sfx: true, difficulty: 'normal', map: 'station' },
   };
 }
 

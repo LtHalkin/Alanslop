@@ -274,3 +274,5 @@ body.touch .controls-hint { display: none; }
 #hud .hud-top, #hud .hud-hp, #hud .hud-ammo, #hud .crosshair, #hud .hud-prompt, #hud .hud-feed, #hud .hud-pause, #hud #touch { transition: opacity 0.3s; }
 #hud.cine .hud-top, #hud.cine .hud-hp, #hud.cine .hud-ammo, #hud.cine .crosshair, #hud.cine .hud-prompt, #hud.cine .hud-feed, #hud.cine .hud-pause, #hud.cine #touch { opacity: 0 !important; }
 #s-results::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 60%; background: linear-gradient(transparent, rgba(6, 6, 7, 0.85)); pointer-events: none; }
+.map-btn { gap: 8px; }
+.map-btn .map-k { color: var(--mut); letter-spacing: 0.18em; font-size: 0.8em; margin-right: 6px; }

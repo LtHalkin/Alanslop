@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { findAtt, WEAPONS } from './data.js';
+import { mergeMeshes } from './merge.js';
 
 // Procedural guns. Barrel points +Z, origin is at the right hand (pistol grip).
 
@@ -114,14 +115,17 @@ function profile(parent, pts, w, m, x = 0, bevel = 0.004) {
 function rail(parent, len, m, x, y, z, w = 0.024) {
   part(parent, B(w, 0.008, len), m, x, y, z);
   const n = Math.floor(len / 0.012);
-  const teeth = new THREE.InstancedMesh(B(w + 0.006, 0.007, 0.006), m, n);
-  const mt = new THREE.Matrix4();
-  for (let i = 0; i < n; i++) {
-    mt.makeTranslation(x, y + 0.007, z - len / 2 + 0.006 + i * 0.012);
-    teeth.setMatrixAt(i, mt);
-  }
-  teeth.castShadow = true;
-  parent.add(teeth);
+  const tooth = B(w + 0.006, 0.007, 0.006);
+  for (let i = 0; i < n; i++) part(parent, tooth, m, x, y + 0.007, z - len / 2 + 0.006 + i * 0.012);
+}
+// Sling loop (small torus) standing on the gun's left side
+function swivel(parent, m, x, y, z) {
+  part(parent, new THREE.TorusGeometry(0.011, 0.0022, 5, 12), m, x, y, z, 0, Math.PI / 2, 0);
+  part(parent, CYL(0.004, 0.004, 0.008, 6), m, x - 0.004 * Math.sign(x || 1), y + 0.01, z, 0, 0, Math.PI / 2);
+}
+// Pins / screws seen from the side (both sides)
+function pins(parent, m, w, list) {
+  for (const [y, z, r = 0.0035] of list) part(parent, CYL(r, r, w + 0.003, 8), m, 0, y, z, 0, 0, Math.PI / 2);
 }
 // Row of small dark slots (vents/serrations)
 function slots(parent, m, n, x, y, z0, dz, sx, sy, sz) {
@@ -178,8 +182,19 @@ export function buildGun(weaponId, loadout = {}) {
     part(g, RB(0.022, 0.035, 0.03, 0.005), metalM, 0, 0.04, 0.6);
     part(g, B(0.005, 0.03, 0.005), metalM, 0, 0.07, 0.605);
     tube(g, 0.014, 0.014, 0.025, metalM, 0, 0.022, 0.655);
+    tube(g, 0.0065, 0.0065, 0.004, slotM, 0, 0.022, 0.6685); // bore
+    // charging handle (right side), receiver rib, mag catch, swivels
+    part(g, B(0.03, 0.007, 0.008), metalM, -0.035, 0.055, 0.165);
+    part(g, CYL(0.007, 0.007, 0.012, 8), metalM, -0.05, 0.055, 0.165, 0, 0, Math.PI / 2);
+    part(g, B(0.052, 0.004, 0.26), metalM, 0, 0.0, 0.1);
+    part(g, RB(0.054, 0.012, 0.012, 0.003), metalM, 0, -0.022, 0.19);
+    pins(g, brightM, 0.05, [[0.035, 0.0], [0.035, 0.2], [-0.002, 0.03]]);
+    swivel(g, metalM, 0.032, -0.02, 0.43);
+    swivel(g, metalM, 0.03, 0.02, -0.04);
+    part(g, RB(0.064, 0.008, 0.02, 0.003), metalM, 0, 0.002, 0.448); // handguard retainer
     // grip
     profile(g, [[-0.025, -0.02], [0.022, -0.02], [0.0, -0.13], [-0.05, -0.128]], 0.034, furnM, 0, 0.006);
+    for (let i = 0; i < 5; i++) part(g, B(0.036, 0.003, 0.025), slotM, 0, -0.04 - i * 0.018, -0.012 - i * 0.0042, 0.37); // grip texture
     triggerGroup(g, metalM, 0.04, -0.03);
   } else if (kind === 'smg') {
     part(g, RB(0.048, 0.07, 0.24, 0.01), bodyM, 0, 0.025, 0.06);
@@ -193,7 +208,18 @@ export function buildGun(weaponId, loadout = {}) {
     }
     part(g, RB(0.05, 0.045, 0.12, 0.012), furnM, 0, -0.015, 0.24);
     tube(g, 0.011, 0.011, 0.08, metalM, 0, 0.03, 0.35);
+    tube(g, 0.006, 0.006, 0.004, slotM, 0, 0.03, 0.391);
+    tube(g, 0.023, 0.023, 0.006, metalM, 0, 0.03, 0.18);
+    tube(g, 0.023, 0.023, 0.006, metalM, 0, 0.03, 0.32);
+    // cocking tube cap, side rail, hand stop, swivels
+    part(g, CYL(0.012, 0.012, 0.02, 10), metalM, 0, 0.045, -0.06, Math.PI / 2);
+    rail(g, 0.08, blackM, 0.027, 0.03, 0.06, 0.014);
+    part(g, RB(0.05, 0.02, 0.012, 0.004), furnM, 0, -0.045, 0.3);
+    pins(g, brightM, 0.048, [[0.04, 0.0], [0.04, 0.15], [0.0, 0.12]]);
+    swivel(g, metalM, 0.03, 0.0, 0.3);
+    swivel(g, metalM, 0.028, 0.02, -0.05);
     profile(g, [[-0.025, -0.01], [0.02, -0.01], [0.004, -0.12], [-0.046, -0.118]], 0.034, furnM, 0, 0.006);
+    for (let i = 0; i < 5; i++) part(g, B(0.036, 0.003, 0.025), slotM, 0, -0.03 - i * 0.017, -0.008 - i * 0.0042, 0.4);
     triggerGroup(g, metalM, 0.035, -0.022);
   } else if (kind === 'shotgun') {
     part(g, RB(0.054, 0.08, 0.24, 0.012), bodyM, 0, 0.02, 0.06);
@@ -202,6 +228,19 @@ export function buildGun(weaponId, loadout = {}) {
     tube(g, 0.008, 0.008, 0.02, slotM, 0, 0.042, 0.775);
     part(g, CYL(0.004, 0.004, 0.008, 6), brightM, 0, 0.062, 0.76); // bead
     tube(g, 0.015, 0.015, 0.46, bodyM, 0, 0.0, 0.4);
+    tube(g, 0.017, 0.017, 0.03, metalM, 0, 0.0, 0.64); // mag-tube cap
+    tube(g, 0.019, 0.019, 0.012, metalM, 0, 0.022, 0.62); // barrel clamp
+    // perforated heat shield over the barrel
+    const hs = new THREE.CylinderGeometry(0.024, 0.024, 0.26, 16, 1, true, -Math.PI * 0.42, Math.PI * 0.84);
+    part(g, hs, new THREE.MeshStandardMaterial({ color: '#16161a', roughness: 0.5, metalness: 0.6, side: THREE.DoubleSide }), 0, 0.042, 0.25, Math.PI / 2);
+    for (let i = 0; i < 7; i++) for (const a of [-0.55, 0, 0.55]) {
+      part(g, CYL(0.006, 0.006, 0.004, 8), slotM, Math.sin(a) * 0.0245, 0.042 + Math.cos(a) * 0.0245, 0.14 + i * 0.035, 0, 0, a);
+    }
+    // ghost-ring rear sight, receiver pins, swivel
+    part(g, new THREE.TorusGeometry(0.009, 0.003, 6, 14), metalM, 0, 0.075, 0.02, 0, 0, 0);
+    part(g, B(0.006, 0.02, 0.01), metalM, 0, 0.064, 0.02);
+    pins(g, brightM, 0.055, [[0.0, 0.01], [0.0, 0.12]]);
+    swivel(g, metalM, 0.028, -0.016, 0.6);
     // pump with grooves
     part(g, RB(0.062, 0.058, 0.17, 0.02), furnM, 0, 0.004, 0.42);
     for (let i = 0; i < 6; i++) part(g, B(0.064, 0.004, 0.006), slotM, 0, 0.005, 0.35 + i * 0.028);
@@ -213,6 +252,7 @@ export function buildGun(weaponId, loadout = {}) {
       part(g, CYL(0.0095, 0.0095, 0.008, 10), new THREE.MeshStandardMaterial({ color: '#c9a240', metalness: 1, roughness: 0.3 }), 0.04, 0.0, 0.02 + i * 0.022);
     }
     profile(g, [[-0.025, -0.02], [0.022, -0.02], [0.0, -0.125], [-0.05, -0.123]], 0.036, furnM, 0, 0.006);
+    for (let i = 0; i < 5; i++) part(g, B(0.038, 0.003, 0.025), slotM, 0, -0.04 - i * 0.017, -0.012 - i * 0.0042, 0.37);
     triggerGroup(g, metalM, 0.04, -0.028);
   } else {
     // pistol
@@ -227,6 +267,15 @@ export function buildGun(weaponId, loadout = {}) {
     for (let i = 0; i < 5; i++) part(g, B(0.031, 0.003, 0.03), slotM, 0, -0.02 - i * 0.015, -0.013 - i * 0.004, 0.22);
     part(g, RB(0.032, 0.008, 0.05, 0.003), blackM, 0, -0.1, -0.024);
     triggerGroup(g, metalM, 0.035, -0.008);
+    // hammer, beavertail, slide stop, takedown, sights with dots, barrel crown
+    part(g, RB(0.008, 0.02, 0.012, 0.003), metalM, 0, 0.065, -0.045, -0.4);
+    part(g, RB(0.026, 0.008, 0.03, 0.003), blackM, 0, 0.03, -0.045, 0.3);
+    part(g, RB(0.004, 0.008, 0.035, 0.002), metalM, -0.017, 0.032, 0.04);
+    part(g, CYL(0.004, 0.004, 0.034, 8), metalM, 0, 0.03, 0.075, 0, 0, Math.PI / 2);
+    part(g, B(0.004, 0.004, 0.002), new THREE.MeshStandardMaterial({ color: '#d8ffe8', emissive: '#5dff9a', emissiveIntensity: 0.8 }), 0, 0.076, 0.153);
+    for (const sx of [-1, 1]) part(g, B(0.003, 0.003, 0.002), new THREE.MeshStandardMaterial({ color: '#d8ffe8', emissive: '#5dff9a', emissiveIntensity: 0.8 }), sx * 0.005, 0.074, -0.034);
+    tube(g, 0.009, 0.009, 0.006, metalM, 0, 0.05, 0.158);
+    tube(g, 0.005, 0.005, 0.004, slotM, 0, 0.05, 0.1615);
   }
 
   // ================= magazine =================
@@ -408,6 +457,8 @@ export function buildGun(weaponId, loadout = {}) {
 
   g.userData = { gripR, gripL, muzzle, flash, beam, laserOrigin, kind, weaponId };
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  // Collapse ~150 parts into a handful of draw calls (flash + laser beam stay separate).
+  mergeMeshes(g, { keep: (o) => o === flash || o === beam });
   return g;
 }
 

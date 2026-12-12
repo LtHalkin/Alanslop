@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Fighter3D, POSES } from './characters.js';
 import { buildGun } from './gun.js';
 import { weaponStats } from './data.js';
-import { buildArena, resolveCircle, rayBoxes, circleBlocked } from './arena.js';
+import { buildArena, resolveCircle, rayBoxes, circleBlocked, BOUNDS } from './arena.js';
 import { FX } from './fx.js';
 import { FINISHERS, sampleFinisher } from './finishers.js';
 import { sfx, setMusicIntensity } from './audio.js';
@@ -25,6 +25,8 @@ const DIFF = {
 
 const V = () => new THREE.Vector3();
 const _v1 = V(), _v2 = V(), _v3 = V(), _dir = V();
+const _c1 = V(), _c2 = V(), _c3 = V(), _c4 = V();
+const _q1 = new THREE.Quaternion();
 
 class Combatant {
   constructor(game, def, weaponId, loadout, isBot) {
@@ -115,14 +117,17 @@ export class Match {
     this.hud = opts.hud;
     this.diff = DIFF[opts.difficulty] || DIFF.normal;
     const scene = (this.scene = new THREE.Scene());
-    scene.background = new THREE.Color('#050506');
-    scene.fog = new THREE.FogExp2('#0a0a0c', 0.028);
+    this.arena = buildArena(opts.map);
+    scene.add(this.arena.group);
+    const atm = this.arena.atmosphere;
+    scene.background = new THREE.Color(atm.bg);
+    scene.fog = new THREE.FogExp2(atm.fog[0], atm.fog[1]);
     scene.environment = envMap(this.renderer);
-    scene.environmentIntensity = 0.22;
+    scene.environmentIntensity = atm.env;
+    // phones: smaller shadow map
+    if (isTouch) this.arena.sun.shadow.mapSize.set(1024, 1024);
     this.camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 120);
     this.baseFov = 70;
-    this.arena = buildArena();
-    scene.add(this.arena.group);
     this.fx = new FX(scene);
     this.flashLight = new THREE.PointLight('#ffb35a', 0, 7, 2);
     scene.add(this.flashLight);
@@ -152,7 +157,7 @@ export class Match {
     this.adsT = 0;
     this.hudCache = {};
     this.resetRound(true);
-    this.banner(`ROUND ${this.round}`, `${this.player.def.name}  VS  ${this.bot.def.name}`, 2.2);
+    this.banner(`ROUND ${this.round}`, `${this.player.def.name}  VS  ${this.bot.def.name} · ${this.arena.map.name}`, 2.4);
     setMusicIntensity(1);
   }
 
@@ -428,12 +433,20 @@ export class Match {
         else if (name === 'thud') { sfx.punch(); this.fx.dust(vic.pos.clone().setY(0.1), 14); this.shake = 0.15; }
       }
     }
-    // cinematic camera orbit
-    const a = frameYaw + 1.25 + F.t * 0.32;
+    // cinematic camera orbit: swing round the side with more room, never leave the play area
     const rad = 3.6;
     const focus = _v3.set(origin.x, 0.85, origin.z).addScaledVector(_v1.set(Math.sin(frameYaw), 0, Math.cos(frameYaw)), 0.5);
+    if (F.side === undefined) {
+      const room = (s) => {
+        const a0 = frameYaw + s * 1.6;
+        _dir.set(Math.sin(a0), 0.28, Math.cos(a0)).normalize();
+        return Math.min(rayBoxes(this.arena.boxes, focus, _dir, rad), boundsRoom(focus, _dir));
+      };
+      F.side = room(1) >= room(-1) ? 1 : -1;
+    }
+    const a = frameYaw + F.side * (1.25 + F.t * 0.32);
     _dir.set(Math.sin(a), 0.28, Math.cos(a)).normalize();
-    let d = rayBoxes(this.arena.boxes, focus, _dir, rad);
+    let d = Math.min(rayBoxes(this.arena.boxes, focus, _dir, rad), boundsRoom(focus, _dir));
     d = Math.min(rad, d - 0.25);
     this.camPos.copy(focus).addScaledVector(_dir, Math.max(1.0, d));
     this.camLook.copy(focus);
@@ -522,7 +535,7 @@ export class Match {
         beam.visible = c.gun.visible && c.state === 'alive';
         if (beam.visible) {
           const o = c.gun.userData.laserOrigin.getWorldPosition(_v1);
-          const q = c.gun.getWorldQuaternion(new THREE.Quaternion());
+          const q = c.gun.getWorldQuaternion(_q1);
           _dir.set(0, 0, 1).applyQuaternion(q);
           const len = Math.min(40, rayBoxes(this.arena.boxes, o, _dir, 40));
           beam.scale.z = len / c.gun.getWorldScale(_v2).z;
@@ -687,18 +700,18 @@ export class Match {
     const portrait = this.camera.aspect < 1;
     const side = (portrait ? 0.34 : 0.62) - ads * 0.15;
     // pivot to shoulder, then back
-    const shoulder = V().copy(pivot).addScaledVector(right, side);
+    const shoulder = _c1.copy(pivot).addScaledVector(right, side);
     let sd = rayBoxes(this.arena.boxes, pivot, right, side + 0.2);
     if (sd < side + 0.2) shoulder.copy(pivot).addScaledVector(right, Math.max(0, sd - 0.2));
-    const backDir = V().copy(aim).negate();
+    const backDir = _c2.copy(aim).negate();
     backDir.y += 0.12;
     backDir.normalize();
     let bd = rayBoxes(this.arena.boxes, shoulder, backDir, back + 0.2);
     bd = Math.min(back, bd - 0.2);
-    const want = V().copy(shoulder).addScaledVector(backDir, Math.max(0.3, bd));
+    const want = _c3.copy(shoulder).addScaledVector(backDir, Math.max(0.3, bd));
     if (want.y < 0.25) want.y = 0.25;
     cam.position.copy(want);
-    const look = V().copy(want).add(aim);
+    const look = _c4.copy(want).add(aim);
     // shake
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 1.5);
@@ -792,9 +805,15 @@ export class Match {
 
   dispose() {
     clearTimeout(this._bt);
+    // Shared (cached) materials survive between matches; per-match geometry and materials are freed.
     this.scene.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
+      if (o.geometry && !o.geometry._shared) o.geometry.dispose();
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+        if (m._shared) return;
+        // canvas textures re-upload on next use if cached elsewhere, so freeing them is safe
+        for (const k of ['map', 'emissiveMap']) if (m[k]) m[k].dispose();
+        m.dispose();
+      });
     });
   }
 }
@@ -808,6 +827,16 @@ function coneDir(base, spread) {
   const u = V().crossVectors(base, up).normalize();
   const v = V().crossVectors(base, u).normalize();
   return base.clone().addScaledVector(u, Math.cos(a) * r).addScaledVector(v, Math.sin(a) * r).normalize();
+}
+// Distance along dir (xz) before leaving the play area, inset slightly.
+function boundsRoom(o, dir) {
+  let t = Infinity;
+  const inset = 0.35;
+  if (dir.x > 1e-4) t = Math.min(t, (BOUNDS.maxX - inset - o.x) / dir.x);
+  if (dir.x < -1e-4) t = Math.min(t, (BOUNDS.minX + inset - o.x) / dir.x);
+  if (dir.z > 1e-4) t = Math.min(t, (BOUNDS.maxZ - inset - o.z) / dir.z);
+  if (dir.z < -1e-4) t = Math.min(t, (BOUNDS.minZ + inset - o.z) / dir.z);
+  return Math.max(0, t);
 }
 const _up = new THREE.Vector3(0, 1, 0);
 const _right = new THREE.Vector3(1, 0, 0);

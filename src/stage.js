@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeTree } from './merge.js';
 import { Fighter3D, POSES } from './characters.js';
 import { buildGun } from './gun.js';
 import { CHARACTERS } from './data.js';
@@ -103,9 +104,9 @@ export class Stage {
   clear() {
     this.gunLight.intensity = 0;
     this.gunLight2.intensity = 0;
-    for (const f of this.fighters) this.scene.remove(f.fig.root);
+    for (const f of this.fighters) { this.scene.remove(f.fig.root); disposeTree(f.fig.root); }
     this.fighters = [];
-    if (this.gun) { this.scene.remove(this.gun); this.gun = null; }
+    if (this.gun) { this.scene.remove(this.gun); disposeTree(this.gun); this.gun = null; }
   }
 
   addFighter(def, { x = 0, z = 0, ry = 0, pose = 'swagger', weapon = null, loadout = {}, hold = 'hand' } = {}) {
@@ -147,7 +148,7 @@ export class Stage {
   }
 
   showGun(weaponId, loadout) {
-    if (this.gun) this.scene.remove(this.gun);
+    if (this.gun) { this.scene.remove(this.gun); disposeTree(this.gun); }
     if (this.mode !== 'armory') {
       this.clear();
       this.mode = 'armory';
@@ -275,6 +276,7 @@ export function renderThumbnails() {
     r.render(s, cam);
     out[def.id] = r.domElement.toDataURL('image/png');
     s.remove(f.root);
+    disposeTree(f.root);
   });
   r.dispose();
   r.forceContextLoss?.();

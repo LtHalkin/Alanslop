@@ -9,6 +9,7 @@ import { CHARACTERS, WEAPONS, SLOTS, ATTACHMENTS, findAtt, weaponStats } from '.
 import { save, persist, ownsAttachment, grantAttachment } from './save.js';
 import { Stage, renderThumbnails } from './stage.js';
 import { Match } from './game.js';
+import { MAPS } from './arena.js';
 import { Input, isTouch } from './input.js';
 import { initAudio, sfx, startMusic, setMusicIntensity, applySettings } from './audio.js';
 import { claimTag, submitResult, leaderboard } from './api.js';
@@ -151,6 +152,8 @@ function renderSelect(rebuild = true) {
   const w = weaponById(save.weapon);
   $('#sel-weapon').textContent = `${w.name} ▸`;
   $$('#sel-diff button').forEach((x) => x.classList.toggle('on', x.dataset.d === save.settings.difficulty));
+  const mp = MAPS.find((m) => m.id === save.settings.map);
+  $('#sel-map-name').textContent = mp ? mp.name : 'RANDOM MAP';
   if (rebuild) stage.showSelect(c, save.weapon, save.guns[save.weapon]);
 }
 $('#sel-prev').onclick = () => { const n = ownedList().length; selIndex = (selIndex - 1 + n) % n; sfx.ui(); renderSelect(); };
@@ -166,6 +169,11 @@ $$('#sel-diff button').forEach((b) => b.addEventListener('click', () => {
   save.settings.difficulty = b.dataset.d; persist(); sfx.ui(); renderSelect(false);
 }));
 $('#sel-fight').onclick = () => startMatch();
+$('#sel-map').onclick = () => {
+  const ids = [...MAPS.map((m) => m.id), 'random'];
+  save.settings.map = ids[(ids.indexOf(save.settings.map) + 1) % ids.length];
+  persist(); sfx.ui(); renderSelect(false);
+};
 
 addEventListener('keydown', (e) => {
   if (screen === 'select' && !match) {
@@ -407,7 +415,9 @@ function startMatch(cfg) {
     const bw = WEAPONS[(Math.random() * WEAPONS.length) | 0].id;
     const randOf = (slot) => ATTACHMENTS[slot][(Math.random() * ATTACHMENTS[slot].length) | 0].id;
     const botLoadout = Object.fromEntries(SLOTS.map((s) => [s, randOf(s)]));
-    cfg = { bot, botWeapon: bw, botLoadout };
+    const mapPick = save.settings.map === 'random' || !MAPS.some((m) => m.id === save.settings.map)
+      ? MAPS[(Math.random() * MAPS.length) | 0].id : save.settings.map;
+    cfg = { bot, botWeapon: bw, botLoadout, map: mapPick };
   }
   lastMatchCfg = cfg;
   if (match) { match.dispose(); match = null; }
@@ -421,6 +431,7 @@ function startMatch(cfg) {
     playerDef: me, playerWeapon: save.weapon, playerLoadout: save.guns[save.weapon],
     botDef: cfg.bot, botWeapon: cfg.botWeapon, botLoadout: cfg.botLoadout,
     difficulty: save.settings.difficulty,
+    map: cfg.map,
     onEnd: endMatch,
     onPause: pause,
   });
@@ -500,10 +511,32 @@ $('#res-again').onclick = () => startMatch(lastMatchCfg);
 
 // ---------- loop ----------
 let last = performance.now();
+// Dynamic resolution: drop the pixel ratio when frames run long, recover when there's headroom.
+const DPR_MAX = Math.min(devicePixelRatio, isTouch ? 1.5 : 2);
+const DPR_MIN = Math.min(DPR_MAX, isTouch ? 0.7 : 1);
+let dpr = DPR_MAX, dprCap = DPR_MAX, ftSum = 0, ftN = 0, goodSecs = 0, raisedAt = -1e9;
+function adaptResolution(rawMs, now) {
+  ftSum += rawMs; ftN++;
+  if (ftSum < 1000) return;
+  const avg = ftSum / ftN;
+  ftSum = 0; ftN = 0;
+  let next = dpr;
+  if (avg > 21 && dpr > DPR_MIN) {
+    next = Math.max(DPR_MIN, dpr - 0.25);
+    if (now - raisedAt < 6000) dprCap = Math.max(DPR_MIN, dpr - 0.25); // the last raise didn't stick
+    goodSecs = 0;
+  } else if (avg < 17.5) {
+    if (++goodSecs >= 4 && dpr < dprCap) { next = Math.min(dprCap, dpr + 0.25); raisedAt = now; goodSecs = 0; }
+  } else goodSecs = 0;
+  if (next !== dpr) { dpr = next; renderer.setPixelRatio(dpr); }
+}
+window.__dpr = () => dpr;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const raw = now - last;
+  const dt = Math.min(0.1, raw / 1000);
   last = now;
+  if (match && !match.paused && raw < 250) adaptResolution(raw, now);
   if (match) {
     match.update(dt);
     if (match) match.render();
