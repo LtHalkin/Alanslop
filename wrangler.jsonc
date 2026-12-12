@@ -1,0 +1,8 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cypher-clash",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "kv_namespaces": [{ "binding": "TAGS", "id": "819aff1c56734f09adc5d83d40d2197e" }],
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#060607" />
+  <meta name="description" content="Cypher Clash: a free 1v1 browser shooter. Pick your MC, build your strap, land your finisher." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Cypher Clash</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23060607'/%3E%3Ctext x='32' y='46' font-family='Arial Black,Arial' font-weight='900' font-size='38' fill='%23f2f2f2' text-anchor='middle'%3ECC%3C/text%3E%3C/svg%3E" />
+</head>
+<body>
+  <canvas id="gl"></canvas>
+
+  <div id="ui">
+    <!-- top bar shared by menus -->
+    <div id="topbar" class="hidden">
+      <button class="btn ghost small" id="back">◂ BACK</button>
+      <div class="spacer"></div>
+      <button class="chip" id="tagchip" title="Your tag"><span class="dot"></span><span id="tagtxt">CLAIM YOUR TAG</span></button>
+      <div class="cash" id="cash">$0</div>
+    </div>
+
+    <!-- TITLE -->
+    <section id="s-title" class="screen">
+      <div class="title-wrap">
+        <div class="kicker">FREE 1V1 SHOOTER · BROWSER & MOBILE</div>
+        <h1 class="logo">CYPHER<br /><span>CLASH</span></h1>
+        <p class="tagline">Pick your MC. Build your strap.<br />Land your finisher.</p>
+        <nav class="menu">
+          <button class="btn primary big" data-go="select">PLAY ▸</button>
+          <button class="btn" data-go="crew">CREW</button>
+          <button class="btn" data-go="armory">ARMORY</button>
+          <button class="btn" data-go="leaderboard">LEADERBOARD</button>
+          <button class="btn ghost" data-go="settings">SETTINGS</button>
+        </nav>
+        <div class="foot">All characters are fictional. No real artists were harmed.</div>
+      </div>
+    </section>
+
+    <!-- SELECT -->
+    <section id="s-select" class="screen">
+      <div class="sel-nav">
+        <button class="arrow" id="sel-prev" aria-label="Previous">‹</button>
+        <button class="arrow" id="sel-next" aria-label="Next">›</button>
+      </div>
+      <div class="sel-info">
+        <div class="sel-count" id="sel-count">01 / 03</div>
+        <h2 class="sel-name" id="sel-name">NAME</h2>
+        <div class="sel-meta" id="sel-meta">AKA · FINISHER</div>
+        <div class="sel-row">
+          <button class="btn ghost" id="sel-weapon">THE STICK ▸</button>
+          <div class="seg" id="sel-diff">
+            <button data-d="easy">EASY</button><button data-d="normal">NORMAL</button><button data-d="hard">HARD</button>
+          </div>
+        </div>
+        <div class="sel-row">
+          <button class="btn ghost" id="sel-random">↻ RANDOM</button>
+          <button class="btn primary big" id="sel-fight">FIGHT ▸</button>
+        </div>
+        <div class="controls-hint" id="controls-hint">WASD move · MOUSE aim · CLICK shoot · RIGHT-CLICK aim down sights · SHIFT sprint · SPACE jump · R reload · F finisher</div>
+      </div>
+    </section>
+
+    <!-- CREW -->
+    <section id="s-crew" class="screen">
+      <div class="panel-head">
+        <div class="kicker">PURCHASE NEW CHARACTERS</div>
+        <h2 class="h2">YOUR CREW</h2>
+      </div>
+      <div class="grid" id="crew-grid"></div>
+    </section>
+
+    <!-- ARMORY -->
+    <section id="s-armory" class="screen">
+      <div class="arm-top">
+        <button class="arrow sm" id="arm-prev">‹</button>
+        <div class="arm-name"><div id="arm-type">SMG</div><h2 id="arm-name">THE STICK</h2></div>
+        <button class="arrow sm" id="arm-next">›</button>
+      </div>
+      <div class="arm-stats" id="arm-stats"></div>
+      <div class="arm-side">
+        <div class="arm-opts" id="arm-opts"></div>
+        <button class="btn primary" id="arm-equip">EQUIP</button>
+      </div>
+      <div class="arm-tabs" id="arm-tabs"></div>
+    </section>
+
+    <!-- RESULTS -->
+    <section id="s-results" class="screen">
+      <div class="res-wrap">
+        <div class="kicker" id="res-kicker">MATCH OVER</div>
+        <h2 class="res-title" id="res-title">X WINS</h2>
+        <div class="res-sub" id="res-sub">TOOK THE MATCH · 2 ROUNDS · 6 KOS</div>
+        <div class="res-cash" id="res-cash">+$0</div>
+        <div class="res-note" id="res-note"></div>
+        <div class="sel-row center">
+          <button class="btn ghost" id="res-menu">MENU</button>
+          <button class="btn primary big" id="res-again">RUN IT BACK ▸</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- modals -->
+    <div class="modal hidden" id="m-claim">
+      <div class="card">
+        <div class="kicker">CLAIM YOUR OG TAG</div>
+        <h3>One name. Nobody else gets it.</h3>
+        <p class="muted">3–16 characters: letters, numbers, <b>_</b> or <b>.</b> Your wins and KOs go on the leaderboard under this tag.</p>
+        <input id="claim-input" maxlength="16" autocomplete="off" spellcheck="false" placeholder="yourtag" />
+        <div class="err" id="claim-err"></div>
+        <div class="row">
+          <button class="btn ghost" data-close>LATER</button>
+          <button class="btn primary" id="claim-go">CLAIM</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal hidden" id="m-leaderboard">
+      <div class="card wide">
+        <div class="kicker">TOP 50</div>
+        <h3>LEADERBOARD</h3>
+        <ol class="lb" id="lb-list"><li class="muted">Loading…</li></ol>
+        <div class="row"><button class="btn" data-close>CLOSE</button></div>
+      </div>
+    </div>
+    <div class="modal hidden" id="m-settings">
+      <div class="card">
+        <div class="kicker">SETTINGS</div>
+        <h3>DIAL IT IN</h3>
+        <label class="field">AIM SENSITIVITY <span id="sens-val">1.0</span>
+          <input type="range" id="set-sens" min="0.3" max="2.5" step="0.1" /></label>
+        <label class="toggle"><input type="checkbox" id="set-music" /> MUSIC</label>
+        <label class="toggle"><input type="checkbox" id="set-sfx" /> SOUND EFFECTS</label>
+        <div class="row"><button class="btn primary" data-close>DONE</button></div>
+      </div>
+    </div>
+    <div class="modal hidden" id="m-confirm">
+      <div class="card">
+        <div class="kicker" id="cf-kicker">PURCHASE</div>
+        <h3 id="cf-title">BUY?</h3>
+        <p class="muted" id="cf-body"></p>
+        <div class="row">
+          <button class="btn ghost" data-close>CANCEL</button>
+          <button class="btn primary" id="cf-yes">BUY</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal hidden" id="m-pause">
+      <div class="card">
+        <div class="kicker">PAUSED</div>
+        <h3>TAKE A BREATH</h3>
+        <label class="field">AIM SENSITIVITY <span id="psens-val">1.0</span>
+          <input type="range" id="p-sens" min="0.3" max="2.5" step="0.1" /></label>
+        <div class="row">
+          <button class="btn ghost" id="p-quit">QUIT MATCH</button>
+          <button class="btn primary" id="p-resume">RESUME</button>
+        </div>
+      </div>
+    </div>
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-side left">
+        <div class="hud-name" id="h-pname"></div>
+        <div class="pips" id="h-ppips"></div>
+      </div>
+      <div class="hud-score"><span id="h-pkos">0</span><div class="hud-timer" id="h-timer">90</div><span id="h-bkos">0</span></div>
+      <div class="hud-side right">
+        <div class="hud-name" id="h-bname"></div>
+        <div class="pips" id="h-bpips"></div>
+        <div class="ebar"><i id="h-ehp"></i></div>
+      </div>
+    </div>
+    <div class="crosshair" id="h-cross"><i></i><i></i><i></i><i></i><b></b></div>
+    <div class="hitmarker" id="h-hit"></div>
+    <div class="scope" id="h-scope"></div>
+    <div class="hud-hp"><div class="lbl">HEALTH</div><div class="bar"><i id="h-hp"></i></div></div>
+    <div class="hud-ammo"><div class="wn" id="h-wname"></div><div class="am"><span id="h-ammo">30</span><small id="h-mag">/30</small></div><div class="rl" id="h-reload"></div></div>
+    <div class="hud-prompt" id="h-prompt"></div>
+    <div class="hud-banner" id="h-banner"><div class="big"></div><div class="small"></div></div>
+    <div class="hud-feed" id="h-feed"></div>
+    <div class="vignette" id="h-vig"></div>
+    <div class="letterbox" id="h-lb"><div></div><div></div></div>
+    <div class="finisher-title" id="h-fin"><small>FINISHER</small><div></div></div>
+    <button class="hud-pause" id="h-pause" aria-label="Pause">II</button>
+    <div id="touch" class="hidden">
+      <div class="t-stick"><div class="t-knob"></div></div>
+      <div class="t-look"></div>
+      <button class="t-btn t-fire">FIRE</button>
+      <button class="t-btn t-ads">AIM</button>
+      <button class="t-btn t-reload">R</button>
+      <button class="t-btn t-finish">FINISH</button>
+    </div>
+  </div>
+
+  <div id="loading"><div class="logo small">CYPHER <span>CLASH</span></div><div class="load-bar"><i></i></div></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
